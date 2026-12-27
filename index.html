@@ -2,7 +2,10 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="default" />
+<meta name="apple-mobile-web-app-title" content="DLD Breadboard" />
 <title>Pure-DLD Railway Crossing — Breadboard Workbench</title>
 <style>
   :root {
@@ -31,7 +34,7 @@
     font-family: var(--sans); background: var(--bg); color: var(--text);
     font-size: 12.5px; -webkit-font-smoothing: antialiased;
   }
-  .app { display: flex; flex-direction: column; height: 100vh; }
+  .app { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
 
   /* ── Top Header & Toolbar (Swiss Minimalist, Sharp 0px Boxy) ── */
   .topbar {
@@ -53,6 +56,7 @@
   .toolbar-scroll {
     flex: 1; display: flex; align-items: center; gap: 10px;
     padding: 8px 16px; overflow-x: auto; flex-wrap: nowrap;
+    -webkit-overflow-scrolling: touch; scrollbar-width: thin;
   }
   .tb-group {
     display: inline-flex; align-items: center; border: 1px solid var(--border);
@@ -88,12 +92,16 @@
       radial-gradient(circle at 1px 1px, var(--grid-dot) 1px, transparent 0) 0 0 / 22px 22px,
       var(--canvas);
     cursor: grab;
+    touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
   }
   .viewport.dragging-pan { cursor: grabbing; }
   .viewport.mode-wire { cursor: crosshair; }
   .viewport.mode-delete { cursor: not-allowed; }
   .viewport.mode-move { cursor: default; }
-  svg#scene { width: 100%; height: 100%; display: block; }
+  svg#scene {
+    width: 100%; height: 100%; display: block;
+    touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+  }
 
   /* Minimal Floating Bars (Sharp Boxy White) */
   .sim-bar {
@@ -359,6 +367,117 @@
   .tour-dim { opacity: 0.14 !important; pointer-events: none; }
   .tour-comp-focus { filter: drop-shadow(0 0 2px rgba(24,24,27,0.55)); }
 
+  /* Hidden on desktop (> 1200px fine pointer) */
+  .touch-only-btn, .tablet-only-btn, .sidebar-backdrop, .sidebar-drawer-head { display: none; }
+  .exit-fs-btn {
+    position: absolute;
+    top: calc(12px + env(safe-area-inset-top));
+    right: calc(12px + env(safe-area-inset-right));
+    z-index: 40;
+    background: var(--ink); color: var(--ink-text);
+    border: 1px solid var(--ink); padding: 8px 12px;
+    font-size: 11.5px; box-shadow: 3px 3px 0 rgba(0,0,0,0.16);
+  }
+  .exit-fs-btn:hover { background: #27272a; border-color: #27272a; color: var(--ink-text); }
+  .exit-fs-btn[hidden] { display: none; }
+  body.pseudo-fullscreen .topbar { display: none !important; }
+  body.pseudo-fullscreen .sidebar { display: none !important; }
+  body.pseudo-fullscreen .sidebar-backdrop { display: none !important; }
+
+  @media (pointer: coarse) {
+    .touch-only-btn { display: inline-flex; }
+    .wire-hit { stroke-width: 22; }
+    input[type=text], input[type=number], select { font-size: 16px; }
+  }
+
+  /* iPad 10 (10.9": 1180x820 landscape, 820x1180 portrait) & tablets */
+  @media (max-width: 1200px) {
+    .touch-only-btn, .tablet-only-btn { display: inline-flex; }
+    .topbar {
+      padding-top: env(safe-area-inset-top);
+      padding-left: env(safe-area-inset-left);
+      padding-right: env(safe-area-inset-right);
+    }
+    .brand { min-width: auto; padding: 8px 12px; }
+    .toolbar-scroll { gap: 8px; padding: 6px 10px; }
+    button, .file-btn { min-height: 36px; padding: 6px 11px; }
+    .tb-group button { min-height: 34px; }
+    .sidebar {
+      position: absolute; top: 0; right: 0; bottom: 0;
+      width: 360px; max-width: 88vw; z-index: 35;
+      transform: translateX(100%);
+      transition: transform 220ms var(--ease);
+      box-shadow: -6px 0 24px rgba(0,0,0,0.14);
+      padding-bottom: env(safe-area-inset-bottom);
+    }
+    body.sidebar-open .sidebar { transform: translateX(0); }
+    .sidebar-backdrop {
+      display: block; position: absolute; inset: 0;
+      background: rgba(9,9,11,0.28); z-index: 30;
+      opacity: 0; pointer-events: none;
+      transition: opacity 180ms var(--ease);
+    }
+    body.sidebar-open .sidebar-backdrop { opacity: 1; pointer-events: auto; }
+    .sidebar-drawer-head {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 8px 12px; border-bottom: 1px solid var(--border);
+      background: var(--surface-2);
+    }
+    .sidebar-drawer-title {
+      font-size: 10.5px; font-weight: 700; letter-spacing: 0.09em;
+      text-transform: uppercase; color: var(--text);
+    }
+    .sidebar-close-btn {
+      min-height: 32px; min-width: 32px; padding: 0;
+      justify-content: center; font-size: 16px; line-height: 1;
+    }
+    .sim-bar {
+      left: 12px; top: 12px; max-width: calc(100% - 24px);
+      flex-wrap: wrap; gap: 6px; padding: 8px 10px;
+    }
+    .hud { left: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); }
+    .hint-bar { right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); }
+    .tour-card {
+      width: 344px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom));
+      max-height: calc(100% - 64px);
+    }
+    .tour-nav-btns button, .tour-toggle-btn { min-height: 36px; padding: 6px 12px; }
+    .tour-close { width: 32px; height: 32px; }
+    .tour-jump-cell { height: 14px; }
+  }
+
+  @media (max-width: 1024px) {
+    .brand-kicker { display: none; }
+  }
+
+  /* Mobile phones */
+  @media (max-width: 767px) {
+    .brand { display: none; }
+    .toolbar-scroll { padding: 6px 8px; gap: 6px; }
+    button, .file-btn { min-height: 38px; padding: 6px 10px; font-size: 12px; }
+    .sidebar {
+      top: auto; left: 0; right: 0; bottom: 0;
+      width: 100%; max-width: 100%; height: 64dvh; max-height: 78dvh;
+      border-left: none; border-top: 2px solid var(--border-strong);
+      box-shadow: 0 -6px 24px rgba(0,0,0,0.16);
+      transform: translateY(100%);
+    }
+    body.sidebar-open .sidebar { transform: translateY(0); }
+    .hint-bar { display: none; }
+    .hud {
+      left: 8px; bottom: calc(8px + env(safe-area-inset-bottom));
+      padding: 5px 9px; gap: 8px; font-size: 10px;
+      max-width: calc(100% - 16px);
+    }
+    .hud .sep:last-of-type, #hudStats { display: none; }
+    body.tour-open .hud { display: none; }
+    .tour-card {
+      left: 8px; right: 8px; bottom: calc(8px + env(safe-area-inset-bottom));
+      width: auto; max-width: none; max-height: 46dvh;
+    }
+    .sim-bar { left: 8px; top: 8px; max-width: calc(100% - 16px); }
+  }
+
   @media print {
     .topbar, .sidebar, .hud, .hint-bar, .sim-bar, .toast, .tour-card { display: none !important; }
     .viewport { background: #fff !important; }
@@ -404,6 +523,8 @@
         <button id="zoomFitBtn" title="Fit to view">Fit</button>
         <button id="zoomInBtn" title="Zoom in">+</button>
       </div>
+      <button id="fullscreenBtn" class="touch-only-btn" title="Toggle fullscreen">Fullscreen</button>
+      <button id="sidebarToggleBtn" class="tablet-only-btn" title="Toggle Inspector &amp; Checklist panel">Panel</button>
       <div class="tb-group">
         <button id="exportJsonBtn" title="Save editable layout JSON">Export</button>
         <label class="file-btn" style="border:none;border-right:1px solid var(--border);" title="Load JSON layout">Import<input type="file" id="importJsonInput" accept=".json" hidden /></label>
@@ -436,10 +557,16 @@
         <span id="hudStats"></span>
       </div>
       <div class="hint-bar">Click wire to <strong>drag &amp; bend</strong> · Double-click handle to reset</div>
+      <button id="exitPseudoFsBtn" class="exit-fs-btn" hidden>Exit Fullscreen</button>
       <div class="tour-card" id="tourCard" aria-live="polite" hidden></div>
     </div>
 
+    <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
     <aside class="sidebar">
+      <div class="sidebar-drawer-head">
+        <span class="sidebar-drawer-title">Workbench Panel</span>
+        <button id="sidebarCloseBtn" class="sidebar-close-btn" title="Close panel">×</button>
+      </div>
       <div class="tabs">
         <button class="tab active" data-tab="inspector">Inspector</button>
         <button class="tab" data-tab="checklist">Checklist</button>
@@ -1068,7 +1195,13 @@
   let draggingComp = null;
   let draggingBend = null;
   let isPanning = false;
-  let panStart = { x: 0, y: 0, vx: 0, vy: 0 };
+  let panStart = { x: 0, y: 0, vx: 0, vy: 0, pointerId: null, type: 'mouse' };
+  const isCoarsePointer = () => window.matchMedia('(pointer: coarse)').matches;
+  const activePointers = new Map();
+  let pinchState = null;
+  let didPanOrPinch = false;
+  let panMoved = false;
+  let lastBendTap = { wireId: null, time: 0 };
   let view = { x: 0, y: 0, w: 1740, h: 980 };
   let customCounter = 1;
 
@@ -1303,13 +1436,18 @@
         el('rect', { x: hx - 4.2, y: hy - 4.2, width: 8.4, height: 8.4, fill: '#dfdcd2' }, g);
         el('rect', { x: hx - 3.1, y: hy - 3.1, width: 6.2, height: 6.2, fill: '#27272a' }, g);
         el('line', { x1: hx - 2.2, y1: hy - 1.2, x2: hx + 2.2, y2: hy - 1.2, stroke: '#52525b', 'stroke-width': 0.8 }, g);
-        const hit = el('circle', { cx: hx, cy: hy, r: 5.5, fill: 'transparent', class: 'hole-hit', 'data-board': b.id, 'data-row': r, 'data-col': c }, g);
-        hit.addEventListener('mouseenter', e => {
+        const hit = el('circle', { cx: hx, cy: hy, r: isCoarsePointer() ? 7.5 : 5.5, fill: 'transparent', class: 'hole-hit', 'data-board': b.id, 'data-row': r, 'data-col': c }, g);
+        hit.addEventListener('pointerenter', e => {
+          if (e.pointerType === 'touch') return;
           document.getElementById('hudPos').textContent = `${b.id}.${r}${c}`;
           if (mode === 'wire') showTip(e, `Hole ${b.id}.${r}${c}`, wireStart ? 'Click to finish jumper wire' : 'Click to start jumper wire');
         });
-        hit.addEventListener('mouseleave', hideTip);
-        hit.addEventListener('click', e => { e.stopPropagation(); onHoleClick(h(b.id, r, c)); });
+        hit.addEventListener('pointerleave', hideTip);
+        hit.addEventListener('click', e => {
+          e.stopPropagation();
+          document.getElementById('hudPos').textContent = `${b.id}.${r}${c}`;
+          onHoleClick(h(b.id, r, c));
+        });
       });
     }
   }
@@ -1331,7 +1469,14 @@
 
     const g = el('g', { class: cls.join(' '), 'data-comp': c.id, style: (stageVisible || tourState) ? '' : 'opacity:0.1' }, parent);
 
-    g.addEventListener('mousedown', e => { if (mode === 'move') { e.stopPropagation(); startMoveComponent(c, e); } });
+    g.addEventListener('pointerdown', e => {
+      if (mode === 'move' && activePointers.size === 0) {
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        e.stopPropagation();
+        activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY, type: e.pointerType });
+        startMoveComponent(c, e);
+      }
+    });
     g.addEventListener('click', e => {
       if (mode === 'delete') {
         e.stopPropagation();
@@ -1364,20 +1509,22 @@
     c.pins.forEach(p => {
       const pt = getPinXY(c, p);
       const isHi = focusNet && p.net === focusNet;
+      const coarse = isCoarsePointer();
       const hit = el('circle', {
-        cx: pt.x, cy: pt.y, r: isHi ? 5.6 : 4.6,
+        cx: pt.x, cy: pt.y, r: isHi ? (coarse ? 7.5 : 5.6) : (coarse ? 6.8 : 4.6),
         fill: isHi ? '#fef08a' : 'transparent',
         stroke: isHi ? '#111111' : 'transparent',
         'stroke-width': isHi ? 2 : 0,
         class: 'pin-dot' + (isHi ? ' pin-hi' : '')
       }, g);
-      hit.addEventListener('mouseenter', e => {
+      hit.addEventListener('pointerenter', e => {
+        if (e.pointerType === 'touch') return;
         hoveredNet = p.net && !p.net.startsWith('NC_') ? p.net : null;
         const dual = c.multisim && c.multisim !== c.id ? `${c.id} (${c.multisim})` : c.id;
         showTip(e, `${dual} · Pin ${p.num} (${p.name})`, `Net: ${p.net} · ${p.at ? fmtRef(p.at) : 'off-board'}`);
         applyHighlightFast();
       });
-      hit.addEventListener('mouseleave', () => { hoveredNet = null; hideTip(); applyHighlightFast(); });
+      hit.addEventListener('pointerleave', () => { hoveredNet = null; hideTip(); applyHighlightFast(); });
       hit.addEventListener('click', e => {
         e.stopPropagation();
         if (mode === 'wire') { onHoleClick(p.at ? p.at : cp(c.id, p.num)); return; }
@@ -2120,12 +2267,13 @@
 
     // Generous invisible hitbox for easy hovering & clicking
     const hit = el('path', { d: geom.d, class: 'wire-hit' }, parent);
-    hit.addEventListener('mouseenter', e => {
+    hit.addEventListener('pointerenter', e => {
+      if (e.pointerType === 'touch') return;
       hoveredNet = w.net;
       showTip(e, `${w.label || w.id}`, `Net: ${w.net} · ${fmtRef(w.from)} ↔ ${fmtRef(w.to)} · Stage ${w.stage}`);
       applyHighlightFast();
     });
-    hit.addEventListener('mouseleave', () => { hoveredNet = null; hideTip(); applyHighlightFast(); });
+    hit.addEventListener('pointerleave', () => { hoveredNet = null; hideTip(); applyHighlightFast(); });
     hit.addEventListener('click', e => {
       e.stopPropagation();
       if (mode === 'delete') {
@@ -2139,15 +2287,31 @@
 
     // Draggable square elastic bend handle when wire is selected
     if (selectedWireId === w.id && curvedWires) {
+      const hHit = el('rect', {
+        x: geom.handle.x - 14, y: geom.handle.y - 14, width: 28, height: 28,
+        fill: 'transparent', class: 'bend-handle'
+      }, handleLayer);
       const hRect = el('rect', {
         x: geom.handle.x - 5.5, y: geom.handle.y - 5.5, width: 11, height: 11,
-        fill: '#ffffff', stroke: '#111111', 'stroke-width': 2, class: 'bend-handle'
+        fill: '#ffffff', stroke: '#111111', 'stroke-width': 2, class: 'bend-handle', 'pointer-events': 'none'
       }, handleLayer);
-      hRect.addEventListener('mousedown', e => {
+      const onBendDown = e => {
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
         e.stopPropagation();
+        const now = performance.now();
+        if (lastBendTap.wireId === w.id && now - lastBendTap.time < 350) {
+          lastBendTap = { wireId: null, time: 0 };
+          w.bend = null;
+          render();
+          toast('Wire curve reset to auto');
+          return;
+        }
+        lastBendTap = { wireId: w.id, time: now };
+        activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY, type: e.pointerType });
         draggingBend = { wire: w };
-      });
-      hRect.addEventListener('dblclick', e => {
+      };
+      hHit.addEventListener('pointerdown', onBendDown);
+      hHit.addEventListener('dblclick', e => {
         e.stopPropagation();
         w.bend = null;
         render();
@@ -2174,6 +2338,11 @@
   function renderInspector() {
     const box = document.getElementById('inspectorContent');
     const netChips = document.getElementById('netChips');
+    const panelBtn = document.getElementById('sidebarToggleBtn');
+    if (panelBtn) {
+      const selLabel = selectedCompId || selectedNet;
+      panelBtn.textContent = selLabel ? `Panel · ${selLabel}` : 'Panel';
+    }
 
     const nets = [...new Set(circuit.wires.map(w => w.net).concat(circuit.components.flatMap(c => c.pins.map(p => p.net))))]
       .filter(n => n && !n.startsWith('NC_'))
@@ -2420,16 +2589,89 @@
     svgEl.setAttribute('viewBox', `${view.x} ${view.y} ${view.w} ${view.h}`);
   }, { passive: false });
 
-  viewport.addEventListener('mousedown', e => {
-    if (e.button === 1 || (e.button === 0 && !draggingComp && !draggingBend)) {
+  viewport.addEventListener('gesturestart', e => e.preventDefault(), { passive: false });
+  viewport.addEventListener('gesturechange', e => e.preventDefault(), { passive: false });
+
+  function hasActivePen() {
+    for (const p of activePointers.values()) {
+      if (p.type === 'pen') return true;
+    }
+    return false;
+  }
+
+  function startPinch() {
+    const pts = [...activePointers.values()];
+    if (pts.length < 2) return;
+    const dx = pts[1].x - pts[0].x;
+    const dy = pts[1].y - pts[0].y;
+    pinchState = {
+      dist: Math.max(10, Math.hypot(dx, dy)),
+      mx: (pts[0].x + pts[1].x) / 2,
+      my: (pts[0].y + pts[1].y) / 2,
+      vx: view.x, vy: view.y, vw: view.w, vh: view.h
+    };
+    isPanning = false;
+    draggingComp = null;
+    draggingBend = null;
+    didPanOrPinch = true;
+    viewport.classList.remove('dragging-pan');
+  }
+
+  viewport.addEventListener('pointerdown', e => {
+    // Apple Pencil palm rejection: ignore touch while pen is active
+    if (e.pointerType === 'touch' && hasActivePen()) return;
+    if (e.pointerType === 'mouse' && e.button !== 0 && e.button !== 1) return;
+
+    activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY, type: e.pointerType });
+
+    if (activePointers.size === 2) {
       if (tour.camRaf) { cancelAnimationFrame(tour.camRaf); tour.camRaf = null; }
-      isPanning = true; panStart = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y };
-      viewport.classList.add('dragging-pan');
+      startPinch();
+      return;
+    }
+
+    if (activePointers.size === 1 && !draggingComp && !draggingBend) {
+      if (tour.camRaf) { cancelAnimationFrame(tour.camRaf); tour.camRaf = null; }
+      isPanning = true;
+      panMoved = false;
+      panStart = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y, pointerId: e.pointerId, type: e.pointerType };
     }
   });
 
-  window.addEventListener('mousemove', e => {
+  window.addEventListener('pointermove', e => {
+    if (activePointers.has(e.pointerId)) {
+      const rec = activePointers.get(e.pointerId);
+      rec.x = e.clientX; rec.y = e.clientY;
+    } else if (e.pointerType === 'touch' && hasActivePen()) {
+      return;
+    }
+
+    if (activePointers.size === 2 && pinchState) {
+      const pts = [...activePointers.values()];
+      const r = svgEl.getBoundingClientRect();
+      const dist = Math.max(10, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y));
+      const mx = (pts[0].x + pts[1].x) / 2;
+      const my = (pts[0].y + pts[1].y) / 2;
+      const rawScale = pinchState.dist / dist;
+      const minW = 1750 / 8;     // 800% max zoom
+      const maxW = 1750 / 0.25;  // 25% min zoom
+      const newW = Math.max(minW, Math.min(maxW, pinchState.vw * rawScale));
+      const newH = newW * (pinchState.vh / pinchState.vw);
+
+      // Keep the SVG point under the initial midpoint anchored to the moving midpoint
+      const midSvgX = pinchState.vx + (pinchState.mx - r.left) / r.width * pinchState.vw;
+      const midSvgY = pinchState.vy + (pinchState.my - r.top) / r.height * pinchState.vh;
+      view.w = newW;
+      view.h = newH;
+      view.x = midSvgX - (mx - r.left) / r.width * newW;
+      view.y = midSvgY - (my - r.top) / r.height * newH;
+      updateZoomHud();
+      svgEl.setAttribute('viewBox', `${view.x} ${view.y} ${view.w} ${view.h}`);
+      return;
+    }
+
     if (draggingBend) {
+      didPanOrPinch = true;
       const pt = screenToSVG(e.clientX, e.clientY);
       const w = draggingBend.wire;
       const a = holeToXY(w.from), b = holeToXY(w.to);
@@ -2439,6 +2681,7 @@
       return;
     }
     if (draggingComp) {
+      didPanOrPinch = true;
       const pt = screenToSVG(e.clientX, e.clientY);
       const c = draggingComp.comp;
       if (c.board && c.type === 'dip') {
@@ -2457,18 +2700,44 @@
       }
       return;
     }
-    if (isPanning) {
+    if (isPanning && e.pointerId === panStart.pointerId) {
+      const dx = e.clientX - panStart.x;
+      const dy = e.clientY - panStart.y;
+      const thresh = panStart.type === 'touch' ? 6 : 3;
+      if (!panMoved && Math.hypot(dx, dy) < thresh) return;
+      if (!panMoved) {
+        panMoved = true;
+        didPanOrPinch = true;
+        viewport.classList.add('dragging-pan');
+      }
       const r = svgEl.getBoundingClientRect();
-      view.x = panStart.vx - (e.clientX - panStart.x) / r.width * view.w;
-      view.y = panStart.vy - (e.clientY - panStart.y) / r.height * view.h;
+      view.x = panStart.vx - dx / r.width * view.w;
+      view.y = panStart.vy - dy / r.height * view.h;
       svgEl.setAttribute('viewBox', `${view.x} ${view.y} ${view.w} ${view.h}`);
     }
   });
 
-  window.addEventListener('mouseup', () => {
-    isPanning = false; draggingComp = null; draggingBend = null;
-    viewport.classList.remove('dragging-pan');
-  });
+  function onPointerEnd(e) {
+    const wasPinching = activePointers.size === 2 && pinchState;
+    activePointers.delete(e.pointerId);
+
+    if (wasPinching && activePointers.size === 1) {
+      pinchState = null;
+      const [remId, rem] = activePointers.entries().next().value;
+      isPanning = true;
+      panMoved = true;
+      panStart = { x: rem.x, y: rem.y, vx: view.x, vy: view.y, pointerId: remId, type: rem.type };
+      return;
+    }
+
+    if (activePointers.size === 0) {
+      isPanning = false; draggingComp = null; draggingBend = null; pinchState = null; panMoved = false;
+      viewport.classList.remove('dragging-pan');
+      setTimeout(() => { didPanOrPinch = false; }, 0);
+    }
+  }
+  window.addEventListener('pointerup', onPointerEnd);
+  window.addEventListener('pointercancel', onPointerEnd);
 
   function startMoveComponent(c, e) {
     const pt = screenToSVG(e.clientX, e.clientY);
@@ -2663,9 +2932,11 @@
     else bw = bh * aspect;
     const cx = (x1 + x2) / 2;
     const cy = (y1 + y2) / 2;
-    // Shift slightly right so the active IC sits left of the 380px bottom-right tour card
-    const cardShiftX = vr.width > 640 ? bw * 0.11 : 0;
-    return { x: cx - bw / 2 + cardShiftX, y: cy - bh / 2, w: bw, h: bh };
+    // Shift slightly right on tablet/desktop so the active IC sits left of the tour card;
+    // shift down on phones so the active IC sits above the bottom-docked tour card.
+    const cardShiftX = vr.width > 767 ? bw * 0.11 : 0;
+    const cardShiftY = vr.width <= 767 ? bh * 0.18 : 0;
+    return { x: cx - bw / 2 + cardShiftX, y: cy - bh / 2 + cardShiftY, w: bw, h: bh };
   }
 
   function animateViewTo(target, duration = 420) {
@@ -3594,6 +3865,7 @@
     document.getElementById('togglePowerBtn').classList.add('active');
     tour.steps = buildTourSteps(circuit);
     tour.active = true;
+    if (window.innerWidth <= 1200) document.body.classList.remove('sidebar-open');
     document.body.classList.add('tour-open');
     document.getElementById('tourToggleBtn').classList.add('tour-on');
     document.getElementById('tourToggleBtn').textContent = 'Exit Tour';
@@ -3744,15 +4016,92 @@
   });
 
   svgEl.addEventListener('click', () => {
+    if (didPanOrPinch) return;
     if (mode === 'inspect') { selectedNet = null; selectedCompId = null; selectedWireId = null; renderInspector(); render(); }
   });
+
+  // Sidebar drawer controls (tablet/mobile)
+  const setSidebarOpen = open => document.body.classList.toggle('sidebar-open', open);
+  const sidebarToggleBtn = document.getElementById('sidebarToggleBtn');
+  if (sidebarToggleBtn) sidebarToggleBtn.onclick = () => setSidebarOpen(!document.body.classList.contains('sidebar-open'));
+  const sidebarBackdrop = document.getElementById('sidebarBackdrop');
+  if (sidebarBackdrop) sidebarBackdrop.onclick = () => setSidebarOpen(false);
+  const sidebarCloseBtn = document.getElementById('sidebarCloseBtn');
+  if (sidebarCloseBtn) sidebarCloseBtn.onclick = () => setSidebarOpen(false);
+
+  // Fullscreen API + pseudo-fullscreen fallback (iPad Safari)
+  const fullscreenBtn = document.getElementById('fullscreenBtn');
+  const exitPseudoFsBtn = document.getElementById('exitPseudoFsBtn');
+  const isNativeFullscreen = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+  function syncFullscreenUI() {
+    const active = isNativeFullscreen() || document.body.classList.contains('pseudo-fullscreen');
+    if (fullscreenBtn) {
+      fullscreenBtn.textContent = active ? 'Exit Full' : 'Fullscreen';
+      fullscreenBtn.classList.toggle('active', active);
+    }
+    if (exitPseudoFsBtn) exitPseudoFsBtn.hidden = !document.body.classList.contains('pseudo-fullscreen');
+  }
+  async function toggleFullscreen() {
+    const docEl = document.documentElement;
+    if (isNativeFullscreen()) {
+      try {
+        if (document.exitFullscreen) await document.exitFullscreen();
+        else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+      } catch {}
+      syncFullscreenUI();
+      setTimeout(fitToView, 120);
+      return;
+    }
+    if (document.body.classList.contains('pseudo-fullscreen')) {
+      document.body.classList.remove('pseudo-fullscreen');
+      syncFullscreenUI();
+      setTimeout(fitToView, 120);
+      return;
+    }
+    let enteredNative = false;
+    try {
+      if (docEl.requestFullscreen) { await docEl.requestFullscreen(); enteredNative = true; }
+      else if (docEl.webkitRequestFullscreen) { docEl.webkitRequestFullscreen(); enteredNative = isNativeFullscreen(); }
+    } catch { enteredNative = false; }
+    if (!enteredNative && !isNativeFullscreen()) {
+      document.body.classList.add('pseudo-fullscreen');
+    }
+    syncFullscreenUI();
+    setTimeout(fitToView, 120);
+  }
+  if (fullscreenBtn) fullscreenBtn.onclick = toggleFullscreen;
+  if (exitPseudoFsBtn) exitPseudoFsBtn.onclick = toggleFullscreen;
+  document.addEventListener('fullscreenchange', () => { syncFullscreenUI(); setTimeout(fitToView, 120); });
+  document.addEventListener('webkitfullscreenchange', () => { syncFullscreenUI(); setTimeout(fitToView, 120); });
+
+  // Tour card horizontal swipe support
+  const tourCardEl = document.getElementById('tourCard');
+  let tourSwipeStart = null;
+  if (tourCardEl) {
+    tourCardEl.addEventListener('touchstart', e => {
+      if (e.touches.length !== 1) { tourSwipeStart = null; return; }
+      tourSwipeStart = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+    }, { passive: true });
+    tourCardEl.addEventListener('touchend', e => {
+      if (!tour.active || !tourSwipeStart || !e.changedTouches.length) return;
+      const dx = e.changedTouches[0].clientX - tourSwipeStart.x;
+      const dy = e.changedTouches[0].clientY - tourSwipeStart.y;
+      tourSwipeStart = null;
+      if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+        goToTourStep(tour.index + (dx < 0 ? 1 : -1));
+      }
+    }, { passive: true });
+  }
 
   const tooltip = document.getElementById('tooltip');
   function showTip(e, title, sub) {
     tooltip.innerHTML = `<div class="tt-title">${title}</div><div class="tt-sub">${sub}</div>`;
     tooltip.style.display = 'block';
-    tooltip.style.left = Math.min(window.innerWidth - 290, e.clientX + 14) + 'px';
-    tooltip.style.top = Math.min(window.innerHeight - 60, e.clientY + 14) + 'px';
+    const rect = tooltip.getBoundingClientRect();
+    const x = Math.max(8, Math.min(window.innerWidth - Math.max(rect.width, 160) - 8, e.clientX + 14));
+    const y = Math.max(8, Math.min(window.innerHeight - Math.max(rect.height, 44) - 8, e.clientY + 14));
+    tooltip.style.left = x + 'px';
+    tooltip.style.top = y + 'px';
   }
   const hideTip = () => { tooltip.style.display = 'none'; };
 
@@ -3770,10 +4119,22 @@
 
   window.__BREADBOARD__ = { getCircuit: () => circuit, stripId, holeKey, buildTourSteps, startTour, exitTour };
 
+  if (isCoarsePointer()) {
+    const hintEl = document.querySelector('.hint-bar');
+    if (hintEl) hintEl.innerHTML = 'Pinch to <strong>zoom</strong> · Drag to <strong>pan</strong> · Tap wire to <strong>bend</strong>';
+  }
+
   renderPalette();
   renderInspector();
   renderChecklist();
-  window.addEventListener('resize', fitToView);
+  let resizeTimer = null;
+  window.addEventListener('resize', () => {
+    const tag = (document.activeElement && document.activeElement.tagName) || '';
+    if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(fitToView, 100);
+  });
+  window.addEventListener('orientationchange', () => setTimeout(fitToView, 180));
   fitToView();
 })();
 </script>
