@@ -494,6 +494,13 @@
       <h1>Railway Crossing Breadboard</h1>
     </div>
     <div class="toolbar-scroll">
+      <div class="tb-group" id="variantGroup" title="Switch between original 2-board spec and actual 3-board hardware build">
+        <button data-variant="original">Original Spec</button>
+        <button data-variant="hw" class="active">My HW Build (3-Board)</button>
+      </div>
+
+      <div class="tb-sep"></div>
+
       <div class="tb-group" id="modeGroup" title="Tool mode">
         <button data-mode="inspect" class="active">Inspect</button>
         <button data-mode="move">Move</button>
@@ -576,11 +583,8 @@
       <div class="tab-body active" id="tab-inspector">
         <div id="inspectorContent"></div>
 
-        <div class="section">
+        <div class="section" id="hwNotesBox">
           <div class="section-head"><h3>Hardware Notes</h3></div>
-          <div class="note-item warn"><strong>C_T1 (1 Hz Clock):</strong> Use a <code>10 µF</code> electrolytic cap on the real breadboard (~1.04 s/tick). The stripe side is <strong>− (GND)</strong>; the longer leg is <strong>+ (net 3)</strong>.</div>
-          <div class="note-item warn"><strong>R_SAFE (Stage 4 Fix):</strong> Connect <code>R_SAFE</code> (4.7 kΩ) from <strong>+5V to IC7 pin 7 (DIS)</strong>, and wire <code>CD4066</code> pins <strong>1 &amp; 3</strong> to <code>IC7.DIS</code> — never directly to +5V.</div>
-          <div class="note-item"><strong>Polarity Check:</strong> LEDs have <strong>+</strong> (longer leg, Anode) to the 220 Ω resistor and <strong>−</strong> (flat rim, Cathode) to the transistor Collector. Diodes <code>D1/D2</code> have the black band on <strong>K (Cathode)</strong>.</div>
         </div>
 
         <div class="section">
@@ -1178,10 +1182,139 @@
     return { boards, components, wires, meta: { name: 'Pure-DLD Railway Crossing (Simple 2-Sensor Autonomous)', version: 3 } };
   }
 
+  function createMyHardwareCircuit() {
+    const c = createDefaultCircuit();
+    c.meta = { name: 'Pure-DLD Railway Crossing (My 3-Board Hardware Build)', version: 4 };
+
+    // Place 3rd half-breadboard (400-pt, 30 cols) at the TOP (above Board A)
+    c.boards.unshift({
+      id: 'C',
+      cols: 30,
+      label: 'BOARD C (TOP) — 400-PT HALF BREADBOARD (SUBSTITUTIONS: R_T2 ×6, C_PWM ×4, R_DIS ×6)'
+    });
+
+    // Shift off-board modules down by 1 board slot so they stay aligned with Boards A & B
+    const yShift = BOARD_H_REAL + BOARD_GAP;
+    c.components.forEach(comp => {
+      if (typeof comp.y === 'number') comp.y += yShift;
+    });
+
+    // Remove single original parts that were replaced by Board C series/parallel banks
+    const movedIds = new Set(['R_T2', 'C_POR', 'C_PWM', 'R_DIS']);
+    c.components = c.components.filter(x => !movedIds.has(x.id));
+
+    // Update component values/notes on Board B to match verified hardware build
+    const byId = id => c.components.find(x => x.id === id);
+    const rSafe = byId('R_SAFE');
+    if (rSafe) {
+      rSafe.value = '1 kΩ';
+      rSafe.notes = 'SUBSTITUTED (original spec: 4.7 kΩ). Brown-Black-Red 1 kΩ pull-up from +5V to IC7.DIS (net 33). Works with 4×100 nF C_PWM to hit 1.15 ms CLOSED / 1.95 ms OPEN.';
+    }
+    const rvOp = byId('RV_OP');
+    if (rvOp) {
+      rvOp.value = '50 kΩ (~1.95 ms)';
+      rvOp.notes = 'Arduino-verified OPEN (5 / Green): 1900–2000 µs HIGH, 23–24 ms LOW (~38.5 Hz). Original spec target was 18 kΩ (36%).';
+    }
+    const rvCl = byId('RV_CL');
+    if (rvCl) {
+      rvCl.value = '50 kΩ (~1.15 ms)';
+      rvCl.notes = 'Arduino-verified CLOSED (0 / Red): ~1150 µs HIGH, 23–24 ms LOW (~39–40 Hz). Original spec target was 6.2 kΩ (12.4%).';
+    }
+    ['R_Q1', 'R_Q2', 'R_Q3'].forEach(id => {
+      const rq = byId(id);
+      if (rq) {
+        rq.value = '1 kΩ (or 2×1k∥)';
+        rq.notes = 'Original spec: 220 Ω. Using 1 kΩ (or 2×1 kΩ parallel = 500 Ω) is 100% safe for 5 V LEDs and limits current gently.';
+      }
+    });
+    const ic2 = byId('IC2');
+    if (ic2) {
+      ic2.notes = 'Astable ~1 Hz clock. R_T2 (orig 72 kΩ) moved to Board C as 6 series resistors (4×10 kΩ + 2 trim resistors). C_T1 = 10 µF.';
+    }
+    const ic7 = byId('IC7');
+    if (ic7) {
+      ic7.notes = '50 Hz servo PWM generator. C_PWM (4×100 nF∥) and R_DIS (6×10 kΩ series) sit on Board C. Verified notch points LEFT (toward CD4066)!';
+    }
+
+    // Add Board B hardware fixes: C_BULK (470 µF) + TTL->CMOS pull-ups (R_PU1, R_PU2)
+    c.components.push(
+      {
+        id: 'C_BULK', multisim: 'C_BULK', type: 'cap_elec', part: 'Electrolytic Cap', value: '470 µF', stage: 4,
+        notes: 'Placed right beside SG90 servo across +5V & GND rails (long leg + to TP60, stripe − to TN60). Absorbs servo startup current surges.',
+        pins: [{ num: '+', name: '+', net: 'VCC', at: h('B','TP',60) }, { num: '-', name: '−', net: '0', at: h('B','TN',60) }]
+      },
+      {
+        id: 'R_PU1', multisim: 'R_PU1', type: 'resistor', part: 'Resistor', value: '10 kΩ', stage: 4,
+        notes: 'CRITICAL TTL→CMOS pull-up! Pulls U5 (74LS04N) pin 8 HIGH from ~3.2 V to ~4.8 V on CD4066 pin 13 (IN1) so HIGH stops jumping wildly. (1 kΩ–10 kΩ works.)',
+        pins: [{ num: '1', name: '1', net: 'VCC', at: h('B','TP',33) }, { num: '2', name: '2', net: 'NOT_GATE_CLOSE', at: h('B','A',33) }]
+      },
+      {
+        id: 'R_PU2', multisim: 'R_PU2', type: 'resistor', part: 'Resistor', value: '10 kΩ', stage: 4,
+        notes: 'CRITICAL TTL→CMOS pull-up! Pulls U6 (74LS08N) pin 3 HIGH from ~3.2 V to ~4.8 V on CD4066 pin 5 (IN2) so servo PWM locks rock-solid. (1 kΩ–10 kΩ works.)',
+        pins: [{ num: '1', name: '1', net: 'VCC', at: h('B','BP',36) }, { num: '2', name: '2', net: 'GATE_CLOSE', at: h('B','I',36) }]
+      },
+
+      // BOARD C — 1) R_T2 replacement (photo-matched: 6 resistors in series, cols 3–13, rows F–J)
+      { id: 'R_T2_1', multisim: 'R_T2', type: 'resistor', part: 'Resistor', value: '10 kΩ', stage: 2, notes: 'R_T2 series 1/6 (photo-matched cols 3→5). Jumper C.F3 ↔ A.C14 (IC2.DIS pin 7).', pins: [{ num: '1', name: '1', net: '2', at: h('C','G',3) }, { num: '2', name: '2', net: 'RT2_1', at: h('C','G',5) }] },
+      { id: 'R_T2_2', multisim: 'R_T2', type: 'resistor', part: 'Resistor', value: '10 kΩ', stage: 2, notes: 'R_T2 series 2/6 (10 kΩ Brown-Black-Orange, cols 5→7).', pins: [{ num: '1', name: '1', net: 'RT2_1', at: h('C','H',5) }, { num: '2', name: '2', net: 'RT2_2', at: h('C','H',7) }] },
+      { id: 'R_T2_3', multisim: 'R_T2', type: 'resistor', part: 'Resistor', value: '10 kΩ', stage: 2, notes: 'R_T2 series 3/6 (10 kΩ Brown-Black-Orange, cols 7→9).', pins: [{ num: '1', name: '1', net: 'RT2_2', at: h('C','I',7) }, { num: '2', name: '2', net: 'RT2_3', at: h('C','I',9) }] },
+      { id: 'R_T2_4', multisim: 'R_T2', type: 'resistor', part: 'Resistor', value: '10 kΩ', stage: 2, notes: 'R_T2 series 4/6 (10 kΩ Brown-Black-Orange, cols 9→11).', pins: [{ num: '1', name: '1', net: 'RT2_3', at: h('C','H',9) }, { num: '2', name: '2', net: 'RT2_4', at: h('C','H',11) }] },
+      { id: 'R_T2_5', multisim: 'R_T2', type: 'resistor', part: 'Resistor', value: '15 kΩ', stage: 2, notes: 'R_T2 series 5/6 (trim resistor, cols 11→12).', pins: [{ num: '1', name: '1', net: 'RT2_4', at: h('C','G',11) }, { num: '2', name: '2', net: 'RT2_5', at: h('C','G',12) }] },
+      { id: 'R_T2_6', multisim: 'R_T2', type: 'resistor', part: 'Resistor', value: '15 kΩ', stage: 2, notes: 'R_T2 series 6/6 (trim resistor, cols 12→13). Jumper C.F13 ↔ A.C15 (IC2.THR/TRI pins 6 & 2).', pins: [{ num: '1', name: '1', net: 'RT2_5', at: h('C','H',12) }, { num: '2', name: '2', net: '3', at: h('C','H',13) }] },
+
+      // BOARD A — C_POR replacement right next to U1 (IC1) on single column-11 strip → GND
+      { id: 'C_POR1', multisim: 'C_POR', type: 'cap_cer', part: 'Ceramic Cap', value: '100 nF', stage: 1, notes: 'C_POR parallel 1/3 (code 104) right on Board A next to U1 (IC1). Single strip col 11 → GND rail.', pins: [{ num: '1', name: '1', net: '5', at: h('A','H',11) }, { num: '2', name: '2', net: '0', at: h('A','BN',11) }] },
+      { id: 'C_POR2', multisim: 'C_POR', type: 'cap_cer', part: 'Ceramic Cap', value: '100 nF', stage: 1, notes: 'C_POR parallel 2/3 (code 104) on same col-11 strip → GND. Total C_POR = 300 nF.', pins: [{ num: '1', name: '1', net: '5', at: h('A','I',11) }, { num: '2', name: '2', net: '0', at: h('A','BN',10) }] },
+      { id: 'C_POR3', multisim: 'C_POR', type: 'cap_cer', part: 'Ceramic Cap', value: '100 nF', stage: 1, notes: 'C_POR parallel 3/3 (code 104) on same col-11 strip → GND. Replaces 10 µF electrolytic.', pins: [{ num: '1', name: '1', net: '5', at: h('A','J',11) }, { num: '2', name: '2', net: '0', at: h('A','BN',12) }] },
+
+      // BOARD C — 3) C_PWM replacement (photo-matched: 4 × 100 nF parallel across strips col 18 ↔ col 20, rows G–J — zero jumpers!)
+      { id: 'C_PWM1', multisim: 'C_PWM', type: 'cap_cer', part: 'Ceramic Cap', value: '100 nF', stage: 4, notes: 'C_PWM parallel 1/4 (photo-matched G18↔G20). Total = 400 nF.', pins: [{ num: '1', name: '1', net: '36', at: h('C','G',18) }, { num: '2', name: '2', net: '0', at: h('C','G',20) }] },
+      { id: 'C_PWM2', multisim: 'C_PWM', type: 'cap_cer', part: 'Ceramic Cap', value: '100 nF', stage: 4, notes: 'C_PWM parallel 2/4 (photo-matched H18↔H20).', pins: [{ num: '1', name: '1', net: '36', at: h('C','H',18) }, { num: '2', name: '2', net: '0', at: h('C','H',20) }] },
+      { id: 'C_PWM3', multisim: 'C_PWM', type: 'cap_cer', part: 'Ceramic Cap', value: '100 nF', stage: 4, notes: 'C_PWM parallel 3/4 (photo-matched I18↔I20).', pins: [{ num: '1', name: '1', net: '36', at: h('C','I',18) }, { num: '2', name: '2', net: '0', at: h('C','I',20) }] },
+      { id: 'C_PWM4', multisim: 'C_PWM', type: 'cap_cer', part: 'Ceramic Cap', value: '100 nF', stage: 4, notes: 'C_PWM parallel 4/4 (photo-matched J18↔J20). Jumper C.F18 ↔ B.H49 (IC7.TRI/THR), C.F20 ↔ C.BN20 (GND).', pins: [{ num: '1', name: '1', net: '36', at: h('C','J',18) }, { num: '2', name: '2', net: '0', at: h('C','J',20) }] },
+
+      // BOARD C — 4) R_DIS replacement (photo-matched: 6 × 10 kΩ series, cols 22–29, rows F–J)
+      { id: 'R_DIS1', multisim: 'R_DIS', type: 'resistor', part: 'Resistor', value: '10 kΩ', stage: 4, notes: 'R_DIS series 1/6 (photo-matched cols 22→24). Jumper C.F22 ↔ B.D45 (D2.K net 37).', pins: [{ num: '1', name: '1', net: '37', at: h('C','G',22) }, { num: '2', name: '2', net: 'RDIS_1', at: h('C','G',24) }] },
+      { id: 'R_DIS2', multisim: 'R_DIS', type: 'resistor', part: 'Resistor', value: '10 kΩ', stage: 4, notes: 'R_DIS series 2/6 (10 kΩ, cols 24→25).', pins: [{ num: '1', name: '1', net: 'RDIS_1', at: h('C','H',24) }, { num: '2', name: '2', net: 'RDIS_2', at: h('C','H',25) }] },
+      { id: 'R_DIS3', multisim: 'R_DIS', type: 'resistor', part: 'Resistor', value: '10 kΩ', stage: 4, notes: 'R_DIS series 3/6 (10 kΩ, cols 25→26).', pins: [{ num: '1', name: '1', net: 'RDIS_2', at: h('C','I',25) }, { num: '2', name: '2', net: 'RDIS_3', at: h('C','I',26) }] },
+      { id: 'R_DIS4', multisim: 'R_DIS', type: 'resistor', part: 'Resistor', value: '10 kΩ', stage: 4, notes: 'R_DIS series 4/6 (10 kΩ, cols 26→27).', pins: [{ num: '1', name: '1', net: 'RDIS_3', at: h('C','G',26) }, { num: '2', name: '2', net: 'RDIS_4', at: h('C','G',27) }] },
+      { id: 'R_DIS5', multisim: 'R_DIS', type: 'resistor', part: 'Resistor', value: '10 kΩ', stage: 4, notes: 'R_DIS series 5/6 (10 kΩ, cols 27→28).', pins: [{ num: '1', name: '1', net: 'RDIS_4', at: h('C','H',27) }, { num: '2', name: '2', net: 'RDIS_5', at: h('C','H',28) }] },
+      { id: 'R_DIS6', multisim: 'R_DIS', type: 'resistor', part: 'Resistor', value: '10 kΩ', stage: 4, notes: 'R_DIS series 6/6 (60 kΩ total, cols 28→29). Jumper C.I29 ↔ B.D46 (R_SAFE / IC7.DIS net 33).', pins: [{ num: '1', name: '1', net: 'RDIS_5', at: h('C','G',28) }, { num: '2', name: '2', net: '33', at: h('C','G',29) }] }
+    );
+
+    let wid = c.wires.length + 100;
+    const W = (from, to, net, stage, label, isPower = false, color = null, lane = 0) => {
+      c.wires.push({ id: 'WC' + (wid++), from, to, net, stage, label, isPower, color: color || (net === 'VCC' ? '#dc2626' : net === '0' ? '#18181b' : '#52525b'), lane, bend: null });
+    };
+
+    // Power rail jumpers A <-> C (Board C sits above Board A) and C top <-> bot
+    W(h('A','TP',12), h('C','BP',1), 'VCC', 1, 'A +5V → C (top) +5V', true, '#dc2626', 0);
+    W(h('A','TN',12), h('C','BN',1), '0', 1, 'A GND → C (top) GND', true, '#18181b', 0);
+    W(h('C','TP',2), h('C','BP',2), 'VCC', 1, 'C top + → bot +', true, '#dc2626', 0);
+    W(h('C','TN',2), h('C','BN',2), '0', 1, 'C top − → bot −', true, '#18181b', 0);
+
+    // Jumpers for R_T2 (Board A <-> Board C, photo-matched cols 3 & 13)
+    W(h('A','C',14), h('C','F',3), '2', 2, 'IC2.DIS [7] → C R_T2_1', false, '#2563eb', 2);
+    W(h('A','C',15), h('C','F',13), '3', 2, 'IC2.THR/TRI → C R_T2_6', false, '#7c3aed', 2);
+
+    // (C_POR1..3 sit directly on Board A col 11 → GND right next to U1/IC1!)
+
+    // Jumpers for C_PWM (photo-matched: 4 caps sit directly across strips 18 ↔ 20, zero daisy-chain jumpers!)
+    W(h('B','H',49), h('C','F',18), '36', 4, 'IC7.TRI/THR → C C_PWM1..4 (col 18)', false, '#7c3aed', 2);
+    W(h('C','F',20), h('C','BN',20), '0', 4, 'C C_PWM1..4 (col 20) → GND', true, '#eab308', 0);
+
+    // Jumpers for R_DIS (Board B <-> Board C, photo-matched cols 22 & 29)
+    W(h('B','D',45), h('C','F',22), '37', 4, 'D2.K → C R_DIS1', false, '#0d9488', 2);
+    W(h('B','D',46), h('C','I',29), '33', 4, 'R_SAFE/IC7.DIS → C R_DIS6', false, '#2563eb', 2);
+
+    return c;
+  }
+
   // =========================================================================
   // 4. STATE
   // =========================================================================
-  let circuit = createDefaultCircuit();
+  let variant = 'hw';
+  let circuit = createMyHardwareCircuit();
   let mode = 'inspect';
   let activeStages = new Set([1, 2, 3, 4]);
   let showPower = true;
@@ -1205,10 +1338,11 @@
   let view = { x: 0, y: 0, w: 1740, h: 980 };
   let customCounter = 1;
 
-  const CHK_KEY = 'dld_simple_bb_checklist_v3';
+  const chkKeyFor = v => v === 'hw' ? 'dld_simple_bb_hw_v4' : 'dld_simple_bb_checklist_v3';
   let checkedItems = {};
-  try { checkedItems = JSON.parse(localStorage.getItem(CHK_KEY) || '{}') || {}; } catch { checkedItems = {}; }
-  const saveChecklist = () => { try { localStorage.setItem(CHK_KEY, JSON.stringify(checkedItems)); } catch {} };
+  const loadChecklist = () => { try { checkedItems = JSON.parse(localStorage.getItem(chkKeyFor(variant)) || '{}') || {}; } catch { checkedItems = {}; } };
+  const saveChecklist = () => { try { localStorage.setItem(chkKeyFor(variant), JSON.stringify(checkedItems)); } catch {} };
+  loadChecklist();
 
   let simActive = false;
   let simInActive = false;
@@ -1371,6 +1505,8 @@
   }
 
   function renderBoard(parent, b) {
+    const cols = b.cols || COLS;
+    const bw = (cols + 3) * PITCH;
     const bx = BOARD_X;
     const by = boardTopY(b.id);
     const g = el('g', { 'data-board': b.id }, parent);
@@ -1381,18 +1517,18 @@
     }, g).textContent = b.label;
 
     // Molded ABS body with subtle dovetail tabs
-    el('rect', { x: bx, y: by, width: BOARD_W, height: BOARD_H_REAL, rx: 4, fill: '#f7f6f1', stroke: '#c8c4b7', 'stroke-width': 1.5, filter: 'url(#shBoard)' }, g);
+    el('rect', { x: bx, y: by, width: bw, height: BOARD_H_REAL, rx: 4, fill: '#f7f6f1', stroke: '#c8c4b7', 'stroke-width': 1.5, filter: 'url(#shBoard)' }, g);
     // Side interlocking tabs
     [60, 173, 286].forEach(ty => {
       el('rect', { x: bx - 5, y: by + ty - 10, width: 6, height: 20, rx: 1, fill: '#efede6', stroke: '#c8c4b7', 'stroke-width': 1 }, g);
-      el('rect', { x: bx + BOARD_W - 1, y: by + ty - 10, width: 6, height: 20, rx: 1, fill: '#efede6', stroke: '#c8c4b7', 'stroke-width': 1 }, g);
+      el('rect', { x: bx + bw - 1, y: by + ty - 10, width: 6, height: 20, rx: 1, fill: '#efede6', stroke: '#c8c4b7', 'stroke-width': 1 }, g);
     });
     // Top subtle light lip
-    el('rect', { x: bx + 2, y: by + 2, width: BOARD_W - 4, height: BOARD_H_REAL - 4, rx: 3, fill: 'none', stroke: '#ffffff', 'stroke-width': 1.4, 'stroke-opacity': 0.85 }, g);
+    el('rect', { x: bx + 2, y: by + 2, width: bw - 4, height: BOARD_H_REAL - 4, rx: 3, fill: 'none', stroke: '#ffffff', 'stroke-width': 1.4, 'stroke-opacity': 0.85 }, g);
 
     // Rail grooves & colored stripes
     const railStripe = (ry, color) => {
-      el('line', { x1: bx + 22, y1: by + ry, x2: bx + BOARD_W - 22, y2: by + ry, stroke: color, 'stroke-width': 2.2, 'stroke-linecap': 'butt' }, g);
+      el('line', { x1: bx + 22, y1: by + ry, x2: bx + bw - 22, y2: by + ry, stroke: color, 'stroke-width': 2.2, 'stroke-linecap': 'butt' }, g);
     };
     railStripe(13, '#dc2626');
     railStripe(57, '#2563eb');
@@ -1401,7 +1537,7 @@
 
     const railSym = (ry, txt, color) => {
       el('text', { x: bx + 11, y: by + ry + 4, fill: color, 'font-size': 13, 'font-weight': 800, 'text-anchor': 'middle' }, g).textContent = txt;
-      el('text', { x: bx + BOARD_W - 11, y: by + ry + 4, fill: color, 'font-size': 13, 'font-weight': 800, 'text-anchor': 'middle' }, g).textContent = txt;
+      el('text', { x: bx + bw - 11, y: by + ry + 4, fill: color, 'font-size': 13, 'font-weight': 800, 'text-anchor': 'middle' }, g).textContent = txt;
     };
     railSym(ROW_Y.TP, '+', '#dc2626');
     railSym(ROW_Y.TN, '−', '#2563eb');
@@ -1409,18 +1545,18 @@
     railSym(ROW_Y.BN, '−', '#2563eb');
 
     // Center DIP channel trough
-    el('rect', { x: bx + 14, y: by + 162, width: BOARD_W - 28, height: 22, fill: '#eae7df', stroke: '#d6d2c7', 'stroke-width': 1 }, g);
+    el('rect', { x: bx + 14, y: by + 162, width: bw - 28, height: 22, fill: '#eae7df', stroke: '#d6d2c7', 'stroke-width': 1 }, g);
 
     // Row letters
     ROWS.forEach(r => {
       const y = by + ROW_Y[r] + 3.2;
       el('text', { x: bx + 17, y, fill: '#57534e', 'font-size': 8.5, 'font-weight': 700, 'text-anchor': 'middle', 'font-family': 'ui-monospace, Consolas, monospace' }, g).textContent = r.toLowerCase();
-      el('text', { x: bx + BOARD_W - 17, y, fill: '#57534e', 'font-size': 8.5, 'font-weight': 700, 'text-anchor': 'middle', 'font-family': 'ui-monospace, Consolas, monospace' }, g).textContent = r.toLowerCase();
+      el('text', { x: bx + bw - 17, y, fill: '#57534e', 'font-size': 8.5, 'font-weight': 700, 'text-anchor': 'middle', 'font-family': 'ui-monospace, Consolas, monospace' }, g).textContent = r.toLowerCase();
     });
 
     // Column numbers
-    for (let c = 1; c <= COLS; c++) {
-      if (c === 1 || c % 5 === 0 || c === COLS) {
+    for (let c = 1; c <= cols; c++) {
+      if (c === 1 || c % 5 === 0 || c === cols) {
         const x = bx + (c + 1) * PITCH;
         el('text', { x, y: by + 65.5, fill: '#57534e', 'font-size': 8, 'font-weight': 700, 'text-anchor': 'middle', 'font-family': 'ui-monospace, Consolas, monospace' }, g).textContent = c;
         el('text', { x, y: by + 286, fill: '#57534e', 'font-size': 8, 'font-weight': 700, 'text-anchor': 'middle', 'font-family': 'ui-monospace, Consolas, monospace' }, g).textContent = c;
@@ -1429,7 +1565,7 @@
 
     // Beveled holes with inner metal clip shimmer
     const allRows = ['TP','TN', ...ROWS, 'BP','BN'];
-    for (let c = 1; c <= COLS; c++) {
+    for (let c = 1; c <= cols; c++) {
       const hx = bx + (c + 1) * PITCH;
       allRows.forEach(r => {
         const hy = by + ROW_Y[r];
@@ -3907,6 +4043,53 @@
   // =========================================================================
   // 12. CONTROLS, IMPORT/EXPORT, INIT
   // =========================================================================
+  function renderHwNotes() {
+    const box = document.getElementById('hwNotesBox');
+    if (!box) return;
+    if (variant === 'hw') {
+      box.innerHTML = `
+        <div class="section-head"><h3>My HW Build Notes (3-Board)</h3></div>
+        <div class="note-item warn"><strong>Board C (Top — 400-pt Half Breadboard):</strong> Sits <strong>above Board A</strong> and holds the long substitution chains off the main boards: <code>R_T2</code> (6 series resistors), <code>C_PWM</code> (4× 100 nF∥), and <code>R_DIS</code> (6× 10 kΩ series).</div>
+        <div class="note-item"><strong>Original Spec vs. Used Instead:</strong>
+          <ul style="margin:6px 0 0 16px;padding:0;line-height:1.5;">
+            <li><code>C_POR</code>: orig <code>10 µF</code> → <strong>3× 100 nF∥ (300 nF)</strong> directly on <strong>Board A next to <code>U1</code> (<code>IC1</code>)</strong>, all on single strip col 11 → GND (only one 10 µF on hand, used on <code>IC2</code> clock).</li>
+            <li><code>R_T2</code>: orig <code>72 kΩ</code> → <strong>6 series resistors</strong> (4× 10 kΩ + 2 trim resistors ≈ ~1 s/tick).</li>
+            <li><code>C_PWM</code>: orig <code>100 nF</code> → <strong>4× 100 nF∥ (400 nF)</strong>.</li>
+            <li><code>R_DIS</code>: orig <code>220 kΩ</code> → <strong>6× 10 kΩ series (60 kΩ)</strong> → measured <strong>23–24 ms LOW (~38.5–40 Hz)</strong>.</li>
+            <li><code>R_SAFE</code>: orig <code>4.7 kΩ</code> → <strong>1 kΩ</strong> (Brown-Black-Red).</li>
+            <li><code>R_PU1 / R_PU2</code>: <strong>Added 10 kΩ (or 1 kΩ) pull-ups</strong> on <code>CD4066</code> pins <strong>13 &amp; 5 → +5V</strong> to lift 74LS HIGH from ~3.2 V to ~4.8 V!</li>
+            <li><code>C_BULK</code>: <strong>470 µF</strong> right beside SG90 across +5V &amp; GND rails.</li>
+            <li><code>R_Q1..Q3</code>: orig <code>220 Ω</code> → <strong>1 kΩ</strong> (or 2× 1 kΩ∥ = 500 Ω), safe for 5 V LEDs.</li>
+          </ul>
+        </div>
+        <div class="note-item warn"><strong>Arduino-Verified PWM Targets:</strong> OPEN (<code>5</code> / Green) = <strong>1900–2000 µs</strong> (~38.5 Hz) · CLOSED (<code>0</code> / Red) = <strong>~1150 µs</strong> (~39–40 Hz). Remember: <code>IC7</code> (NE555) notch points <strong>LEFT</strong> toward <code>CD4066</code>!</div>`;
+    } else {
+      box.innerHTML = `
+        <div class="section-head"><h3>Hardware Notes (Original Spec)</h3></div>
+        <div class="note-item warn"><strong>C_T1 (1 Hz Clock):</strong> Use a <code>10 µF</code> electrolytic cap on the real breadboard (~1.04 s/tick). The stripe side is <strong>− (GND)</strong>; the longer leg is <strong>+ (net 3)</strong>.</div>
+        <div class="note-item warn"><strong>R_SAFE (Stage 4 Fix):</strong> Connect <code>R_SAFE</code> (4.7 kΩ) from <strong>+5V to IC7 pin 7 (DIS)</strong>, and wire <code>CD4066</code> pins <strong>1 &amp; 3</strong> to <code>IC7.DIS</code> — never directly to +5V.</div>
+        <div class="note-item"><strong>Polarity Check:</strong> LEDs have <strong>+</strong> (longer leg, Anode) to the 220 Ω resistor and <strong>−</strong> (flat rim, Cathode) to the transistor Collector. Diodes <code>D1/D2</code> have the black band on <strong>K (Cathode)</strong>.</div>`;
+    }
+  }
+
+  function switchVariant(v) {
+    if (tour.active) exitTour();
+    variant = v === 'original' ? 'original' : 'hw';
+    document.querySelectorAll('#variantGroup button').forEach(b => b.classList.toggle('active', b.dataset.variant === variant));
+    circuit = variant === 'hw' ? createMyHardwareCircuit() : createDefaultCircuit();
+    selectedCompId = null; selectedNet = null; selectedWireId = null;
+    loadChecklist();
+    renderHwNotes();
+    renderInspector();
+    renderChecklist();
+    fitToView();
+    toast(variant === 'hw' ? 'Switched to My HW Build (3-Board)' : 'Switched to Original 2-Board Spec');
+  }
+
+  document.querySelectorAll('#variantGroup button').forEach(b => {
+    b.onclick = () => switchVariant(b.dataset.variant);
+  });
+
   function setMode(m) {
     mode = m; wireStart = null;
     document.querySelectorAll('#modeGroup button').forEach(b => b.classList.toggle('active', b.dataset.mode === m));
@@ -3985,9 +4168,10 @@
     toast('Exported SVG');
   };
   document.getElementById('resetBtn').onclick = () => {
-    if (!confirm('Reset layout back to the verified default?')) return;
-    circuit = createDefaultCircuit(); selectedCompId = null; selectedNet = null; selectedWireId = null;
-    fitToView(); renderInspector(); renderChecklist(); toast('Reset to verified default');
+    if (!confirm(`Reset layout back to the verified ${variant === 'hw' ? '3-Board HW Build' : 'Original Spec'}?`)) return;
+    circuit = variant === 'hw' ? createMyHardwareCircuit() : createDefaultCircuit();
+    selectedCompId = null; selectedNet = null; selectedWireId = null;
+    fitToView(); renderInspector(); renderChecklist(); toast('Reset layout');
   };
 
   document.getElementById('chkNextBtn').onclick = () => {
@@ -4124,6 +4308,7 @@
     if (hintEl) hintEl.innerHTML = 'Pinch to <strong>zoom</strong> · Drag to <strong>pan</strong> · Tap wire to <strong>bend</strong>';
   }
 
+  renderHwNotes();
   renderPalette();
   renderInspector();
   renderChecklist();
